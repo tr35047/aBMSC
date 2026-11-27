@@ -1,0 +1,24 @@
+aBMSC third-party audio components
+
+SoundTouch.NET 2.3.2
+Copyright (c) Olaf Woudenberg 2011-2019.
+SoundTouch algorithm copyright (c) Olli Parviainen.
+License: LGPL-2.1-or-later; see SoundTouch-LICENSE.txt in the Windows package.
+Project: https://github.com/owoudenberg/soundtouch.net
+Corresponding source commit: 98e5b8fd2f8efed0ddf7c8f66b435bfb231659dc
+The library is used unmodified as a separate DLL. Its complete corresponding
+source archive is included as Licenses/SoundTouch-2.3.2-source.zip. Source build
+instructions and project files are included in that archive. Users may replace
+the library with a compatible build and may modify or reverse engineer aBMSC
+as needed to debug modifications to this LGPL component.
+
+NAudio 1.10.0 and NVorbis 0.9.1
+License: MIT; see NAudio-LICENSE.txt and NVorbis-LICENSE.txt.
+
+System.Memory 4.5.5, System.Buffers 4.5.1,
+System.Numerics.Vectors 4.5.0 and System.Runtime.CompilerServices.Unsafe 4.5.3
+Copyright (c) .NET Foundation and Contributors.
+License: MIT; see the individual LICENSE and NOTICES files in Licenses.
+
+Microsoft.Net.Compilers.Toolset 3.11.0 is a build dependency only and is not
+distributed in the Windows portable package.
