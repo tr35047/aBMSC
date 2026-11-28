@@ -480,6 +480,7 @@ Partial Public Class Form1
         Using pen As New Pen(Color.FromArgb(255, 90, 230, 180), 2)
             graphics.DrawLine(pen, 0.0F, y, CSng(width), y)
         End Using
+        DrawJudgmentCombo(graphics, scroll, height, width)
     End Sub
 
     Private Sub ShowPlaybackWarnings(ByVal sender As Object, ByVal e As EventArgs)
@@ -538,7 +539,7 @@ Partial Public Class Form1
                 Dim mixer As New PlaybackMixer(New PlaybackEvent() {New PlaybackEvent With {.Samples = data}}, 0, data.Length \ 2)
                 mixer.Volume = playbackVolume
                 Try
-                    previewOutput = New WaveOutEvent With {.DesiredLatency = 60}
+                    previewOutput = New WaveOutEvent With {.DesiredLatency = 180, .NumberOfBuffers = 3}
                     previewOutput.Init(mixer)
                     previewOutput.Play()
                 Catch ex As Exception

@@ -116,6 +116,7 @@
     <Compile Include="PlaybackSceneSurface.vb" />
     <Compile Include="ChartRendering.vb" />
     <Compile Include="Form1.Playback.vb" />
+    <Compile Include="Form1.Combo.vb" />
     <Compile Include="Form1.Controls.vb" />
     <Compile Include="AboutBox1.designer.vb">
       <DependentUpon>AboutBox1.vb</DependentUpon>

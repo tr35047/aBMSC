@@ -19,12 +19,17 @@
   <ItemGroup>
     <Reference Include="mscorlib"><HintPath>..\..\..\dependencies\net48\build\.NETFramework\v4.8\mscorlib.dll</HintPath><Private>False</Private></Reference>
     <Reference Include="System" />
+    <Reference Include="NAudio"><HintPath>..\..\..\dependencies\naudio\lib\net35\NAudio.dll</HintPath><Private>True</Private></Reference>
     <Reference Include="SoundTouch.Net"><HintPath>..\..\..\dependencies\soundtouch\lib\net461\SoundTouch.Net.dll</HintPath><Private>True</Private></Reference>
     <Reference Include="System.Memory"><HintPath>..\..\..\dependencies\memory\lib\net461\System.Memory.dll</HintPath><Private>True</Private></Reference>
     <Reference Include="System.Buffers"><HintPath>..\..\..\dependencies\buffers\lib\net461\System.Buffers.dll</HintPath><Private>True</Private></Reference>
     <Reference Include="System.Numerics.Vectors"><HintPath>..\..\..\dependencies\vectors\lib\net46\System.Numerics.Vectors.dll</HintPath><Private>True</Private></Reference>
     <Reference Include="System.Runtime.CompilerServices.Unsafe"><HintPath>..\..\..\dependencies\unsafe\lib\net461\System.Runtime.CompilerServices.Unsafe.dll</HintPath><Private>True</Private></Reference>
   </ItemGroup>
-  <ItemGroup><Compile Include="TempoProcessor.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="TempoProcessor.cs" />
+    <Compile Include="AudioSamples.cs" />
+    <Compile Include="PeakLimitedWaveProvider.cs" />
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

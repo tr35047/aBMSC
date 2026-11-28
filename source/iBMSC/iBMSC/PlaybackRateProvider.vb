@@ -7,7 +7,7 @@ Imports ABMSC.Audio
 ' Pitch-preserving time stretch. Output-frame segments keep already queued audio
 ' and the display on the same timeline during live tempo changes.
 Public Class PlaybackRateProvider
-    Implements IWaveProvider
+    Implements IWaveProvider, ISampleProvider
 
     Private Structure RateSegment
         Public OutputStart As Long
@@ -16,6 +16,8 @@ Public Class PlaybackRateProvider
     End Structure
 
     Private ReadOnly source As IWaveProvider
+    Private ReadOnly sampleSource As ISampleProvider
+    Private ReadOnly sampleFormat As WaveFormat
     Private requestedRate As Double = 1
     Private segments As RateSegment()
     Private renderedFrames As Long
@@ -27,6 +29,7 @@ Public Class PlaybackRateProvider
     Private ReadOnly inputBuffer(2047) As Byte
     Private ReadOnly inputSamples(1023) As Single
     Private ReadOnly silence(1023) As Single
+    Private ReadOnly processorOutput(1023) As Single
     Private outputSamples As Single() = {}
 
     Public Sub New(ByVal source As IWaveProvider, Optional ByVal startFrame As Long = 0)
@@ -35,6 +38,8 @@ Public Class PlaybackRateProvider
             Throw New ArgumentException("Stereo PCM16 required", "source")
         End If
         Me.source = source
+        sampleSource = TryCast(source, ISampleProvider)
+        sampleFormat = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2)
         sourcePosition = startFrame
         inputEnd = startFrame
         segments = New RateSegment() {New RateSegment With {.SourceStart = startFrame, .Rate = 1}}
@@ -48,6 +53,12 @@ Public Class PlaybackRateProvider
             If Double.IsNaN(value) OrElse value < 0.1 OrElse value > 1 Then Throw New ArgumentOutOfRangeException("value")
             Interlocked.Exchange(requestedRate, value)
         End Set
+    End Property
+
+    Private ReadOnly Property FloatWaveFormat As WaveFormat Implements ISampleProvider.WaveFormat
+        Get
+            Return sampleFormat
+        End Get
     End Property
 
     Public ReadOnly Property WaveFormat As WaveFormat Implements IWaveProvider.WaveFormat
@@ -101,25 +112,36 @@ Public Class PlaybackRateProvider
                 processor.Put(silence, silence.Length \ 2)
                 Continue While
             End If
-            Dim count As Integer = source.Read(inputBuffer, 0, inputBuffer.Length)
-            If count = 0 Then
+            Dim samples As Integer = ReadSource(inputSamples, 0, inputSamples.Length)
+            If samples = 0 Then
                 ended = True
             Else
-                inputEnd += count \ 4
-                For i As Integer = 0 To count \ 2 - 1
-                    inputSamples(i) = BitConverter.ToInt16(inputBuffer, i * 2) / 32768.0F
-                Next
-                processor.Put(inputSamples, count \ 4)
+                inputEnd += samples \ 2
+                processor.Put(inputSamples, samples \ 2)
             End If
         End While
     End Sub
+
+    Private Function ReadSource(ByVal buffer As Single(), ByVal offset As Integer, ByVal count As Integer) As Integer
+        If sampleSource IsNot Nothing Then Return sampleSource.Read(buffer, offset, count)
+        Dim bytes As Integer = source.Read(inputBuffer, 0, Math.Min(count * 2, inputBuffer.Length))
+        ' PCM is only needed for external/legacy providers. Chart mixing stays
+        ' float so overloads are never clipped before the time stretcher.
+        If buffer Is inputSamples AndAlso offset = 0 Then
+            AudioSamples.DecodePcm16(inputBuffer, buffer, bytes \ 2)
+        Else
+            AudioSamples.DecodePcm16(inputBuffer, inputSamples, bytes \ 2)
+            Array.Copy(inputSamples, 0, buffer, offset, bytes \ 2)
+        End If
+        Return bytes \ 2
+    End Function
 
     Public Function Read(ByVal buffer As Byte(), ByVal offset As Integer, ByVal count As Integer) As Integer Implements IWaveProvider.Read
         If buffer Is Nothing Then Throw New ArgumentNullException("buffer")
         If offset < 0 OrElse count < 0 OrElse offset > buffer.Length - count Then Throw New ArgumentOutOfRangeException("count")
         Dim frames As Integer = count \ 4
         If frames = 0 Then Return 0
-        If processor Is Nothing Then
+        If processor Is Nothing AndAlso sampleSource Is Nothing Then
             If Rate = 1 Then
                 ' Normal-speed playback retains its original PCM and zero DSP lookahead.
                 Dim readBytes As Integer = source.Read(buffer, offset, frames * 4)
@@ -127,27 +149,40 @@ Public Class PlaybackRateProvider
                 RecordOutput(readBytes \ 4, 1)
                 Return readBytes
             End If
-            processor = New TempoProcessor(WaveFormat.SampleRate, Rate)
         End If
         If outputSamples.Length < frames * 2 Then Array.Resize(outputSamples, frames * 2)
+        Dim samples As Integer = Read(outputSamples, 0, frames * 2)
+        AudioSamples.EncodePcm16(outputSamples, samples, buffer, offset)
+        Return samples * 2
+    End Function
+
+    Public Function Read(ByVal buffer As Single(), ByVal offset As Integer, ByVal count As Integer) As Integer Implements ISampleProvider.Read
+        If buffer Is Nothing Then Throw New ArgumentNullException("buffer")
+        If offset < 0 OrElse count < 0 OrElse offset > buffer.Length - count Then Throw New ArgumentOutOfRangeException("count")
+        Dim frames As Integer = count \ 2
+        If frames = 0 Then Return 0
+        If processor Is Nothing Then
+            Dim initialRate As Double = Rate
+            If initialRate = 1 Then
+                Dim samples As Integer = ReadSource(buffer, offset, frames * 2)
+                inputEnd += samples \ 2
+                RecordOutput(samples \ 2, 1)
+                Return samples
+            End If
+            processor = New TempoProcessor(WaveFormat.SampleRate, initialRate)
+        End If
         Dim written As Integer = 0
         While written < frames
             If processor.AvailableFrames = 0 Then PrepareOutput()
             Dim wanted As Integer = frames - written
             If ended Then wanted = CInt(Math.Min(wanted, Math.Ceiling(Math.Max(0, inputEnd - sourcePosition) / bufferedRate - 0.0000001)))
             If wanted <= 0 Then Exit While
-            Dim received As Integer = processor.Receive(outputSamples, wanted)
+            Dim received As Integer = processor.Receive(processorOutput, Math.Min(wanted, processorOutput.Length \ 2))
             If received = 0 Then Exit While
-            For i As Integer = 0 To received * 2 - 1
-                Dim value As Integer = CInt(Math.Round(Math.Max(-1.0, Math.Min(1.0, CDbl(outputSamples(i)))) * 32768))
-                value = Math.Max(-32768, Math.Min(32767, value))
-                Dim target As Integer = offset + written * 4 + i * 2
-                buffer(target) = CByte(value And 255)
-                buffer(target + 1) = CByte((value >> 8) And 255)
-            Next
+            Array.Copy(processorOutput, 0, buffer, offset + written * 2, received * 2)
             RecordOutput(received, bufferedRate)
             written += received
         End While
-        Return written * 4
+        Return written * 2
     End Function
 End Class

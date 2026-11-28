@@ -2,6 +2,7 @@ Option Strict On
 
 Imports NAudio.Wave
 Imports NAudio.Wave.SampleProviders
+Imports ABMSC.Audio
 
 ' Positions use BMS ticks: 48 ticks per quarter note. STOP values use the same unit.
 Public Structure PlaybackNote
@@ -240,16 +241,18 @@ End Class
 
 ' The output device pulls PCM buffers. Every onset is mixed at its exact sample frame.
 Public Class PlaybackMixer
-    Implements IWaveProvider
+    Implements IWaveProvider, ISampleProvider
     Public Const SampleRate As Integer = 44100
     Private ReadOnly gate As New Object
     Private ReadOnly format As New WaveFormat(SampleRate, 16, 2)
+    Private ReadOnly sampleFormat As WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2)
     Private events As PlaybackEvent()
     Private eventIndex As Integer
     Private cursor As Long
     Private lastFrame As Long
     Private ReadOnly voices As New List(Of Voice)
     Private work As Single() = {}
+    Private pcmWork As Single() = {}
     Public Property Volume As Single = 0.8F
     Private Class Voice
         Public Samples As Single()
@@ -273,10 +276,17 @@ Public Class PlaybackMixer
         End Get
     End Property
 
+    Private ReadOnly Property FloatWaveFormat As WaveFormat Implements ISampleProvider.WaveFormat
+        Get
+            Return sampleFormat
+        End Get
+    End Property
+
     Public Sub ReplaceEvents(ByVal sounds As PlaybackEvent(), ByVal endFrame As Long, Optional ByVal restoreTails As Boolean = False)
+        Dim replacement As PlaybackEvent() = CType(sounds.Clone(), PlaybackEvent())
+        Array.Sort(replacement, Function(a, b) a.Frame.CompareTo(b.Frame))
         SyncLock gate
-            events = CType(sounds.Clone(), PlaybackEvent())
-            Array.Sort(events, Function(a, b) a.Frame.CompareTo(b.Frame))
+            events = replacement
             lastFrame = endFrame
             eventIndex = 0
             While eventIndex < events.Length AndAlso events(eventIndex).Frame < cursor
@@ -305,8 +315,26 @@ Public Class PlaybackMixer
     End Function
 
     Public Function Read(ByVal buffer As Byte(), ByVal offset As Integer, ByVal count As Integer) As Integer Implements IWaveProvider.Read
+        If buffer Is Nothing Then Throw New ArgumentNullException("buffer")
+        If offset < 0 OrElse count < 0 OrElse offset > buffer.Length - count Then Throw New ArgumentOutOfRangeException("count")
+        Dim samples As Integer = (count \ 4) * 2
+        If pcmWork.Length < samples Then ReDim pcmWork(samples - 1)
+        Dim readSamples As Integer = Read(pcmWork, 0, samples)
+        ' Compatibility path for PCM callers; playback uses the float path below.
+        For i As Integer = 0 To readSamples - 1
+            Dim value As Integer = CInt(Math.Round(Math.Max(-1.0, Math.Min(1.0, CDbl(pcmWork(i)))) * 32767))
+            buffer(offset + i * 2) = CByte(value And 255)
+            buffer(offset + i * 2 + 1) = CByte((value >> 8) And 255)
+        Next
+        Return readSamples * 2
+    End Function
+
+    Public Function Read(ByVal buffer As Single(), ByVal offset As Integer, ByVal count As Integer) As Integer Implements ISampleProvider.Read
+        If buffer Is Nothing Then Throw New ArgumentNullException("buffer")
+        If offset < 0 OrElse count < 0 OrElse offset > buffer.Length - count Then Throw New ArgumentOutOfRangeException("count")
         SyncLock gate
-            Dim frames As Integer = count \ 4
+            Dim frames As Integer = count \ 2
+            If frames = 0 Then Return 0
             If cursor >= lastFrame AndAlso voices.Count = 0 AndAlso eventIndex >= events.Length Then Return 0
             If work.Length < frames * 2 Then ReDim work(frames * 2 - 1)
             Array.Clear(work, 0, frames * 2)
@@ -318,21 +346,17 @@ Public Class PlaybackMixer
             For i As Integer = voices.Count - 1 To 0 Step -1
                 Dim voice As Voice = voices(i)
                 Dim available As Integer = Math.Min(frames * 2 - voice.Delay, voice.Samples.Length - voice.Offset)
-                For j As Integer = 0 To available - 1
-                    work(j + voice.Delay) += voice.Samples(j + voice.Offset)
-                Next
+                AudioSamples.Add(work, voice.Delay, voice.Samples, voice.Offset, available)
                 voice.Offset += available
                 voice.Delay = 0
                 If voice.Offset >= voice.Samples.Length Then voices.RemoveAt(i)
             Next
             Dim gain As Single = Volume
             For i As Integer = 0 To frames * 2 - 1
-                Dim value As Integer = CInt(Math.Round(Math.Max(-1.0, Math.Min(1.0, CDbl(work(i)) * gain)) * 32767))
-                buffer(offset + i * 2) = CByte(value And 255)
-                buffer(offset + i * 2 + 1) = CByte((value >> 8) And 255)
+                buffer(offset + i) = work(i) * gain
             Next
             System.Threading.Interlocked.Exchange(cursor, cursor + frames)
-            Return frames * 4
+            Return frames * 2
         End SyncLock
     End Function
 End Class
@@ -409,9 +433,11 @@ Public Class PlaybackSession
 
     Public Sub Play()
         If output Is Nothing Then
-            output = New WaveOutEvent With {.DesiredLatency = 60, .NumberOfBuffers = 3}
+            ' Three 60 ms buffers leave 120 ms queued while the next buffer is
+            ' mixed/stretched, tolerating render/GC/DSP spikes on ordinary PCs.
+            output = New WaveOutEvent With {.DesiredLatency = 180, .NumberOfBuffers = 3}
             AddHandler output.PlaybackStopped, Sub(sender, e) PlaybackError = e.Exception
-            output.Init(rateProvider)
+            output.Init(New PeakLimitedWaveProvider(rateProvider))
             visualClock.Reset(0, ClockTimestamp(), True)
         Else
             visualClock.ResumeAt(ClockTimestamp())

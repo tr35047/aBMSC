@@ -8,7 +8,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
 & python (Join-Path $PSScriptRoot 'create-demo.py')
 if ($LASTEXITCODE -ne 0) { throw 'Demo generation failed' }
 if ($Test) { & (Join-Path $PSScriptRoot 'test.ps1') }
-$packageRoot = Join-Path $projectRoot 'dist\aBMSC-3.1.11-Windows'
+$packageRoot = Join-Path $projectRoot 'dist\aBMSC-3.1.13-Windows'
 New-Item -ItemType Directory -Force -Path $packageRoot,(Join-Path $packageRoot 'Data'),(Join-Path $packageRoot 'Demo'),(Join-Path $packageRoot 'Licenses') | Out-Null
 $output = Join-Path $projectRoot 'source\iBMSC\iBMSC\bin\Release'
 foreach ($file in @('aBMSC.exe','aBMSC.exe.config','aBMSC.Audio.dll','NAudio.dll','NVorbis.dll','SoundTouch.Net.dll','System.Memory.dll','System.Buffers.dll','System.Numerics.Vectors.dll','System.Runtime.CompilerServices.Unsafe.dll')) {
@@ -27,7 +27,7 @@ foreach ($dependency in @('memory','buffers','vectors','unsafe')) {
 }
 Copy-Item -LiteralPath (Join-Path $projectRoot 'WINDOWS-README.txt') -Destination (Join-Path $packageRoot '使用说明.txt') -Force
 Copy-Item -LiteralPath (Join-Path $projectRoot 'README.md') -Destination (Join-Path $packageRoot '源码说明.md') -Force
-$archive = Join-Path $projectRoot 'dist\aBMSC-3.1.11-Windows.zip'
+$archive = Join-Path $projectRoot 'dist\aBMSC-3.1.13-Windows.zip'
 Compress-Archive -LiteralPath $packageRoot -DestinationPath $archive -Force
 Get-Item -LiteralPath $archive | Select-Object FullName,Length
 Get-FileHash -LiteralPath $archive -Algorithm SHA256

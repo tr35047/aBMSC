@@ -12,6 +12,30 @@ Public Class ChartPanel
     End Sub
 End Class
 
+' Sorted scoring positions support seeking and scrolling without scanning notes
+' on every paint. Equal-position notes are counted only after crossing the line.
+Public NotInheritable Class ChartComboIndex
+    Private ReadOnly positions As Double()
+
+    Public Sub New(ByVal source As Double())
+        positions = CType(source.Clone(), Double())
+        Array.Sort(positions)
+    End Sub
+
+    Public Function Before(ByVal position As Double) As Integer
+        Dim first As Integer = 0, last As Integer = positions.Length
+        While first < last
+            Dim middle As Integer = first + (last - first) \ 2
+            If positions(middle) < position Then
+                first = middle + 1
+            Else
+                last = middle
+            End If
+        End While
+        Return first
+    End Function
+End Class
+
 ' An interval tree retains long notes that start before the viewport without scanning
 ' the rest of the chart. Leaves retain the chart's original drawing order.
 Public Class ChartNoteIndex
@@ -79,6 +103,7 @@ Partial Public Class Form1
     Private chartIndexSource As Note()
     Private chartIndexDirty As Boolean = True
     Private chartIndexNt As Boolean
+    Private chartComboIndex As ChartComboIndex
     Private waveformTimeline As PlaybackTimeline
     Private waveformOrigin As Double
     Private ReadOnly visibleNotes As New List(Of Integer)
@@ -198,6 +223,7 @@ Partial Public Class Form1
         Dim starts(K.Length - 1) As Double
         Dim ends(K.Length - 1) As Double
         Dim changes As New List(Of PlaybackNote)
+        Dim combos As New List(Of Double)
         waveformOrigin = -1
         For i As Integer = 0 To K.Length - 1
             starts(i) = K(i).VPosition
@@ -208,12 +234,18 @@ Partial Public Class Form1
             If K(i).PairWithI > 0 AndAlso K(i).PairWithI < K.Length Then
                 ends(i) = Math.Max(ends(i), K(K(i).PairWithI).VPosition)
             End If
+            If i > 0 Then
+                Dim units As Integer = TotalNoteUnits(K(i))
+                If units > 0 Then combos.Add(starts(i))
+                If units = 2 Then combos.Add(starts(i) + K(i).Length)
+            End If
             If i > 0 AndAlso K(i).ColumnIndex = niBPM AndAlso K(i).Value > 0 Then
                 changes.Add(New PlaybackNote With {.Position = K(i).VPosition, .Kind = 1, .Value = K(i).Value / 10000.0})
             End If
             If waveformOrigin < 0 AndAlso K(i).ColumnIndex >= niB Then waveformOrigin = K(i).VPosition
         Next
         chartIndex = New ChartNoteIndex(starts, ends)
+        chartComboIndex = New ChartComboIndex(combos.ToArray())
         waveformTimeline = New PlaybackTimeline(changes.ToArray(), Math.Max(0.0001, K(0).Value / 10000.0), 0)
         chartIndexSource = K
         chartIndexNt = NTInput

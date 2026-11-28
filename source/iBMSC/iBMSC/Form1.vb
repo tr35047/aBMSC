@@ -6508,22 +6508,18 @@ StartCount:     If Not NTInput Then
         Dim xI1 As Integer
         Dim xIAll As Integer = 0
 
-        If Not NTInput Then
-            For xI1 = 1 To UBound(K)
-                If K(xI1).ColumnIndex >= niA1 And K(xI1).ColumnIndex <= niA8 Then xIAll += 1
-            Next
-
-        Else
-            For xI1 = 1 To UBound(K)
-                If K(xI1).ColumnIndex >= niA1 And K(xI1).ColumnIndex <= niA8 Then
-                    xIAll += 1
-                    If K(xI1).Length <> 0 Then xIAll += 1
-                End If
-            Next
-        End If
+        For xI1 = 1 To UBound(K)
+            xIAll += TotalNoteUnits(K(xI1))
+        Next
 
         TBStatistics.Text = xIAll
     End Sub
+
+    Private Function TotalNoteUnits(ByVal note As Note) As Integer
+        ' Share the original statistics rules with the judgment-line combo.
+        If note.ColumnIndex < niA1 OrElse note.ColumnIndex > niA8 Then Return 0
+        Return If(NTInput AndAlso note.Length <> 0, 2, 1)
+    End Function
 
     Private Sub POStatusRefresh()
 
