@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) | **English**
 
+GitHub: [https://github.com/tr35047/aBMSC](https://github.com/tr35047/aBMSC)
+
 aBMSC is a Windows BMS editor based on the original iBMSC source by Doaz. The executable and portable package use the aBMSC name. Existing `.ibmsc` projects, themes, language packs and clipboard data remain compatible. Preferences are saved as `aBMSC.Settings.xml`; legacy `iBMSC.Settings.xml` preferences are imported when no new preferences file exists. Original author credits and release history are retained below.
 
 ## Windows release with internal playback

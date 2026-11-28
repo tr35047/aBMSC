@@ -2,6 +2,8 @@
 
 **简体中文** | [English](README.md)
 
+GitHub 项目地址：[https://github.com/tr35047/aBMSC](https://github.com/tr35047/aBMSC)
+
 aBMSC 是基于 Doaz 原版 iBMSC 源码开发的 Windows BMS 编辑器。程序和便携包均使用 aBMSC 名称，兼容现有 `.ibmsc` 工程、主题、语言包及剪贴板数据。
 
 设置保存至 `aBMSC.Settings.xml`。新设置文件不存在时，自动导入旧版 `iBMSC.Settings.xml`。以下保留原作者署名和版本记录。
